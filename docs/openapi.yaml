@@ -1,0 +1,1721 @@
+openapi: 3.0.3
+info:
+  title: Beasiswa API
+  version: 1.0.0
+  description: >-
+    RESTful API untuk sistem pendukung keputusan (SPK) seleksi beasiswa
+    "Beasiswa — Ruang Seleksi". Mengimplementasikan autentikasi berbasis
+    cookie sesi Laravel Sanctum dan algoritma multikriteria SAW serta TOPSIS.
+servers:
+  - url: http://localhost:8000
+    description: Local Development Server
+
+security:
+  - cookieAuth: []
+
+paths:
+  /sanctum/csrf-cookie:
+    get:
+      summary: Inisialisasi Cookie CSRF Sanctum
+      description: Menyetel cookie XSRF-TOKEN untuk melindungi request stateful SPA.
+      security: []
+      responses:
+        '204':
+          description: Cookie CSRF berhasil disetel ke browser klien.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+                example: XSRF-TOKEN=eyJpdiI6...; Path=/; SameSite=Lax
+
+  /login:
+    post:
+      summary: Masuk / Autentikasi Pengguna
+      description: Mengautentikasi pengguna menggunakan email dan kata sandi, kemudian mengembalikan data pengguna serta menginisialisasi sesi.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login berhasil, cookie sesi diterbitkan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '422':
+          $ref: '#/components/responses/422ValidationError'
+
+  /logout:
+    post:
+      summary: Keluar / Terminasi Sesi Pengguna
+      description: Menghancurkan sesi pengguna yang sedang aktif dan mencabut cookie autentikasi.
+      responses:
+        '200':
+          description: Logout berhasil.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessageResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+
+  /api/v1/me:
+    get:
+      summary: Informasi Pengguna yang Sedang Login
+      description: Mengambil data profil dan peran dari akun yang sedang login saat ini.
+      responses:
+        '200':
+          description: Data profil pengguna berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+
+  /api/v1/students:
+    get:
+      summary: Daftar Data Induk Mahasiswa
+      description: Mengambil daftar mahasiswa dengan fitur pencarian dan paginasi.
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: Nomor halaman.
+        - name: per_page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: Jumlah item per halaman.
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Kata kunci pencarian berdasarkan NIM, Nama, atau Program Studi.
+      responses:
+        '200':
+          description: Data mahasiswa berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentPaginationResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+    post:
+      summary: Tambah Mahasiswa Baru
+      description: Mendaftarkan mahasiswa baru ke master data induk.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateStudentRequest'
+      responses:
+        '201':
+          description: Mahasiswa berhasil ditambahkan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '422':
+          $ref: '#/components/responses/422ValidationError'
+
+  /api/v1/students/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: ID unik mahasiswa.
+    get:
+      summary: Detail Data Mahasiswa
+      description: Mengambil informasi spesifik seorang mahasiswa berdasarkan ID.
+      responses:
+        '200':
+          description: Detail data mahasiswa.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+    patch:
+      summary: Perbarui Data Mahasiswa
+      description: Memperbarui data induk mahasiswa.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStudentRequest'
+      responses:
+        '200':
+          description: Data mahasiswa berhasil diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '422':
+          $ref: '#/components/responses/422ValidationError'
+    delete:
+      summary: Hapus Mahasiswa
+      description: >-
+        Menghapus data mahasiswa. Kebijakan sistem melarang penghapusan jika
+        mahasiswa tersebut terdapat pada periode seleksi yang sudah difinalisasi
+        (finalized).
+      responses:
+        '200':
+          description: Mahasiswa berhasil dihapus.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessageResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '409':
+          $ref: '#/components/responses/409Conflict'
+
+  /api/v1/students/export/csv:
+    get:
+      summary: Ekspor Seluruh Mahasiswa ke Format CSV
+      description: Mengunduh data induk seluruh mahasiswa dalam format CSV.
+      responses:
+        '200':
+          description: File CSV data mahasiswa.
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+
+  /api/v1/users:
+    get:
+      summary: Daftar Pengguna Sistem (Admin Only)
+      description: Mengambil seluruh daftar pengguna (admin dan penilai).
+      responses:
+        '200':
+          description: Daftar pengguna sistem.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/UserResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+    post:
+      summary: Buat Akun Pengguna Baru (Admin Only)
+      description: Membuat akun baru dengan peran admin atau penilai.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: Akun pengguna berhasil dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '422':
+          $ref: '#/components/responses/422ValidationError'
+
+  /api/v1/users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: ID unik pengguna.
+    get:
+      summary: Detail Pengguna (Admin Only)
+      description: Mengambil data pengguna berdasarkan ID.
+      responses:
+        '200':
+          description: Detail data pengguna.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+    patch:
+      summary: Perbarui Data Pengguna (Admin Only)
+      description: Memperbarui informasi nama, email, password, atau peran pengguna.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        '200':
+          description: Pengguna berhasil diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '422':
+          $ref: '#/components/responses/422ValidationError'
+    delete:
+      summary: Hapus Pengguna (Admin Only)
+      description: Menghapus akun pengguna dari sistem.
+      responses:
+        '200':
+          description: Pengguna berhasil dihapus.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessageResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /api/v1/selection-periods:
+    get:
+      summary: Daftar Periode Seleksi
+      description: Mengambil seluruh periode seleksi beasiswa yang terdaftar.
+      responses:
+        '200':
+          description: Daftar periode seleksi.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SelectionPeriodResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+    post:
+      summary: Buat Periode Seleksi Baru
+      description: Menginisialisasi periode seleksi baru dengan status awal draft.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSelectionPeriodRequest'
+      responses:
+        '201':
+          description: Periode seleksi berhasil dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelectionPeriodResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '422':
+          $ref: '#/components/responses/422ValidationError'
+
+  /api/v1/selection-periods/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: ID unik periode seleksi.
+    get:
+      summary: Detail Periode Seleksi
+      description: Mengambil rincian data periode seleksi beserta informasi kuota dan statusnya.
+      responses:
+        '200':
+          description: Detail periode seleksi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelectionPeriodResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+    patch:
+      summary: Perbarui Periode Seleksi
+      description: Memperbarui data periode seleksi (hanya jika belum final).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSelectionPeriodRequest'
+      responses:
+        '200':
+          description: Periode seleksi berhasil diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelectionPeriodResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '409':
+          $ref: '#/components/responses/409Conflict'
+        '422':
+          $ref: '#/components/responses/422ValidationError'
+
+  /api/v1/selection-periods/{id}/transition:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: ID unik periode seleksi.
+    post:
+      summary: Transisi Status Periode Seleksi
+      description: >-
+        Mengubah status tahapan seleksi secara terurut:
+        draft -> registration -> assessment -> calculated -> finalized.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransitionStatusRequest'
+      responses:
+        '200':
+          description: Transisi status berhasil.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelectionPeriodResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '409':
+          $ref: '#/components/responses/409Conflict'
+        '422':
+          $ref: '#/components/responses/422ValidationError'
+
+  /api/v1/selection-periods/{id}/assessors:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: ID unik periode seleksi.
+    get:
+      summary: Daftar Penilai Ditugaskan
+      description: Mengambil daftar akun penilai yang ditugaskan pada periode seleksi ini.
+      responses:
+        '200':
+          description: Daftar penilai terdaftar pada periode.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PeriodAssessorResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+    post:
+      summary: Tugaskan Penilai ke Periode
+      description: Menambahkan penilai untuk dapat mengisi nilai pada periode seleksi ini.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignAssessorRequest'
+      responses:
+        '201':
+          description: Penilai berhasil ditugaskan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeriodAssessorResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '422':
+          $ref: '#/components/responses/422ValidationError'
+    delete:
+      summary: Lepaskan Penilai dari Periode
+      description: Mencabut hak akses penilai dari periode seleksi ini.
+      parameters:
+        - name: user_id
+          in: query
+          required: false
+          schema:
+            type: integer
+          description: ID pengguna penilai yang akan dihapus dari penugasan.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RemoveAssessorRequest'
+      responses:
+        '200':
+          description: Penilai berhasil dicabut dari penugasan periode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessageResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /api/v1/selection-periods/{id}/criteria:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: ID unik periode seleksi.
+    get:
+      summary: Daftar Kriteria Penilaian Periode
+      description: Mengambil seluruh kriteria penilaian (bobot, benefit/cost) untuk periode ini.
+      responses:
+        '200':
+          description: Daftar kriteria periode.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CriteriaResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+    put:
+      summary: Batch Update Kriteria & Bobot Periode
+      description: Memperbarui seluruh kriteria dan persentase bobot secara massal sekaligus.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchUpdateCriteriaRequest'
+      responses:
+        '200':
+          description: Kriteria dan bobot berhasil diperbarui.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Kriteria dan bobot berhasil diperbarui.
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CriteriaResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '409':
+          $ref: '#/components/responses/409Conflict'
+        '422':
+          $ref: '#/components/responses/422ValidationError'
+
+  /api/v1/selection-periods/{id}/applications:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: ID unik periode seleksi.
+    get:
+      summary: Daftar Mahasiswa Terdaftar dalam Periode
+      description: Mengambil seluruh data mahasiswa pendaftar di periode seleksi ini.
+      responses:
+        '200':
+          description: Daftar aplikasi kepesertaan mahasiswa.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApplicationResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+    post:
+      summary: Tambah Mahasiswa ke Periode Seleksi
+      description: Mendaftarkan mahasiswa ke dalam periode seleksi yang sedang berjalan.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateApplicationRequest'
+      responses:
+        '201':
+          description: Mahasiswa berhasil didaftarkan ke periode seleksi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '409':
+          $ref: '#/components/responses/409Conflict'
+        '422':
+          $ref: '#/components/responses/422ValidationError'
+
+  /api/v1/selection-periods/{id}/applications/{appId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: ID unik periode seleksi.
+      - name: appId
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: ID unik aplikasi kepesertaan.
+    delete:
+      summary: Hapus Kepesertaan Mahasiswa dari Periode
+      description: Menghapus pendaftaran mahasiswa dari periode seleksi (hanya jika belum final).
+      responses:
+        '200':
+          description: Kepesertaan berhasil dihapus.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessageResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '409':
+          $ref: '#/components/responses/409Conflict'
+
+  /api/v1/selection-periods/{id}/assessments:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: ID unik periode seleksi.
+    get:
+      summary: Matriks Nilai Mahasiswa pada Periode
+      description: Mengambil seluruh matriks nilai evaluasi pendaftar beserta nomor revisi terakhir.
+      responses:
+        '200':
+          description: Matriks nilai penilaian.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssessmentMatrixResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+    put:
+      summary: Batch Simpan / Revisi Nilai Penilaian
+      description: >-
+        Menyimpan atau merevisi sekumpulan nilai mahasiswa per kriteria secara
+        batch. Setiap revisi akan otomatis mencatat riwayat dan menaikkan
+        revision_number.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchAssessmentRequest'
+      responses:
+        '200':
+          description: Penilaian berhasil disimpan atau direvisi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessageResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '409':
+          $ref: '#/components/responses/409Conflict'
+        '422':
+          $ref: '#/components/responses/422ValidationError'
+
+  /api/v1/selection-periods/{id}/calculate:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: ID unik periode seleksi.
+    post:
+      summary: Eksekusi Perhitungan Algoritma SPK (SAW & TOPSIS)
+      description: >-
+        Menjalankan kalkulasi normalisasi matriks, penentuan nilai preferensi,
+        dan pemeringkatan menggunakan metode Simple Additive Weighting (SAW)
+        dan TOPSIS.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalculateRequest'
+      responses:
+        '200':
+          description: Eksekusi kalkulasi SPK berhasil dijalankan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculationRunResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '409':
+          $ref: '#/components/responses/409Conflict'
+        '422':
+          $ref: '#/components/responses/422ValidationError'
+
+  /api/v1/selection-periods/{id}/results:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: ID unik periode seleksi.
+      - name: method
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [SAW, TOPSIS, BOTH]
+          default: BOTH
+        description: Filter metode pemeringkatan yang ingin ditampilkan.
+    get:
+      summary: Ambil Hasil Pemeringkatan & Rekomendasi
+      description: Mengambil daftar hasil kalkulasi lengkap dengan skor SAW, TOPSIS, peringkat, dan status rekomendasi kuota.
+      responses:
+        '200':
+          description: Hasil pemeringkatan berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultsResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /api/v1/calculation-runs/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: ID unik eksekusi kalkulasi.
+    get:
+      summary: Detail Log Eksekusi Kalkulasi
+      description: Mengambil detail parameter kalkulasi, matriks normalisasi, dan riwayat eksekusi algoritma.
+      responses:
+        '200':
+          description: Detail eksekusi kalkulasi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculationRunDetailResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /api/v1/selection-periods/{id}/finalize:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: ID unik periode seleksi.
+    post:
+      summary: Finalisasi Penerima Beasiswa
+      description: >-
+        Mengunci seluruh data seleksi periode secara permanen. Status berubah
+        menjadi 'finalized' dan daftar penerima beasiswa sesuai kuota disimpan
+        ke tabel final_selections. Tindakan ini bersifat permanen (irreversible).
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FinalizePeriodRequest'
+      responses:
+        '200':
+          description: Periode seleksi berhasil difinalisasi dan dikunci permanen.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinalizeResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '409':
+          $ref: '#/components/responses/409Conflict'
+
+  /api/v1/selection-periods/{id}/export/results-csv:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: ID unik periode seleksi.
+    get:
+      summary: Ekspor Hasil Seleksi & Rekomendasi ke CSV
+      description: Mengunduh lembar rekapitulasi penilaian, skor SAW, skor TOPSIS, dan status kelulusan penerima beasiswa dalam format CSV.
+      responses:
+        '200':
+          description: File CSV hasil seleksi beasiswa.
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /api/v1/dashboard:
+    get:
+      summary: Ringkasan Metrik Dashboard
+      description: Mengambil data ringkasan statistik aplikasi, progres penilaian periode berjalan, distribusi kuota, dan data visual grafik.
+      parameters:
+        - name: period_id
+          in: query
+          required: false
+          schema:
+            type: integer
+          description: ID periode seleksi yang ingin ditinjau (default ke periode aktif terbaru).
+      responses:
+        '200':
+          description: Data ringkasan dasbor berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardResource'
+        '401':
+          $ref: '#/components/responses/401Unauthenticated'
+
+  /api/health:
+    get:
+      summary: Pemeriksaan Kesehatan Layanan API
+      description: Memeriksa kesiapan layanan backend, konektivitas database PostgreSQL, dan dependensi sistem.
+      security: []
+      responses:
+        '200':
+          description: Layanan aktif dan normal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResource'
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: beasiswa_session
+      description: Sesi stateful cookie Laravel Sanctum setelah login berhasil.
+
+  schemas:
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          example: admin@beasiswa.test
+        password:
+          type: string
+          format: password
+          example: password
+
+    LoginResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Login berhasil.
+        user:
+          $ref: '#/components/schemas/UserResource'
+
+    SuccessMessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Operasi berhasil dijalankan.
+
+    UserResource:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        name:
+          type: string
+          example: Administrator SPK
+        email:
+          type: string
+          format: email
+          example: admin@beasiswa.test
+        role:
+          type: string
+          enum: [admin, penilai]
+          example: admin
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateUserRequest:
+      type: object
+      required:
+        - name
+        - email
+        - password
+        - role
+      properties:
+        name:
+          type: string
+          example: Dosen Penilai 1
+        email:
+          type: string
+          format: email
+          example: penilai@beasiswa.test
+        password:
+          type: string
+          format: password
+          minLength: 8
+          example: password
+        role:
+          type: string
+          enum: [admin, penilai]
+          example: penilai
+
+    UpdateUserRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          example: Dosen Penilai Utama
+        email:
+          type: string
+          format: email
+          example: penilai.utama@beasiswa.test
+        password:
+          type: string
+          format: password
+          minLength: 8
+        role:
+          type: string
+          enum: [admin, penilai]
+
+    StudentResource:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 101
+        nim:
+          type: string
+          example: "220101001"
+        name:
+          type: string
+          example: Ahmad Dahlan
+        study_program:
+          type: string
+          example: Informatika
+        faculty:
+          type: string
+          example: Sains dan Teknologi Terapan
+        phone:
+          type: string
+          example: "081234567890"
+        email:
+          type: string
+          format: email
+          example: ahmad@student.ac.id
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    StudentPaginationResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudentResource'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+        links:
+          $ref: '#/components/schemas/PaginationLinks'
+
+    PaginationMeta:
+      type: object
+      properties:
+        current_page:
+          type: integer
+          example: 1
+        per_page:
+          type: integer
+          example: 15
+        total:
+          type: integer
+          example: 120
+        last_page:
+          type: integer
+          example: 8
+
+    PaginationLinks:
+      type: object
+      properties:
+        first:
+          type: string
+          nullable: true
+        last:
+          type: string
+          nullable: true
+        prev:
+          type: string
+          nullable: true
+        next:
+          type: string
+          nullable: true
+
+    CreateStudentRequest:
+      type: object
+      required:
+        - nim
+        - name
+        - study_program
+        - faculty
+      properties:
+        nim:
+          type: string
+          example: "220101045"
+        name:
+          type: string
+          example: Siti Rahmawati
+        study_program:
+          type: string
+          example: Sistem Informasi
+        faculty:
+          type: string
+          example: Sains dan Teknologi Terapan
+        phone:
+          type: string
+          example: "089876543210"
+        email:
+          type: string
+          format: email
+          example: siti.rahma@student.ac.id
+
+    UpdateStudentRequest:
+      type: object
+      properties:
+        nim:
+          type: string
+          example: "220101045"
+        name:
+          type: string
+          example: Siti Rahmawati, S.Kom
+        study_program:
+          type: string
+          example: Sistem Informasi
+        faculty:
+          type: string
+          example: Sains dan Teknologi Terapan
+        phone:
+          type: string
+          example: "089876543210"
+        email:
+          type: string
+          format: email
+          example: siti.rahmawati@student.ac.id
+
+    SelectionPeriodResource:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        name:
+          type: string
+          example: Seleksi Beasiswa Prestasi Genap 2026/2027
+        academic_year:
+          type: string
+          example: "2026/2027"
+        semester:
+          type: string
+          enum: [ganjil, genap]
+          example: genap
+        quota:
+          type: integer
+          example: 10
+        status:
+          type: string
+          enum: [draft, registration, assessment, calculated, finalized]
+          example: registration
+        finalized_at:
+          type: string
+          format: date-time
+          nullable: true
+        finalized_by:
+          type: integer
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateSelectionPeriodRequest:
+      type: object
+      required:
+        - name
+        - academic_year
+        - semester
+        - quota
+      properties:
+        name:
+          type: string
+          example: Seleksi Beasiswa Prestasi Akademik 2026/2027
+        academic_year:
+          type: string
+          example: "2026/2027"
+        semester:
+          type: string
+          enum: [ganjil, genap]
+          example: ganjil
+        quota:
+          type: integer
+          minimum: 1
+          example: 15
+
+    UpdateSelectionPeriodRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          example: Seleksi Beasiswa Prestasi Akademik Gasal 2026/2027
+        academic_year:
+          type: string
+          example: "2026/2027"
+        semester:
+          type: string
+          enum: [ganjil, genap]
+          example: ganjil
+        quota:
+          type: integer
+          minimum: 1
+          example: 20
+
+    TransitionStatusRequest:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum: [draft, registration, assessment, calculated, finalized]
+          example: assessment
+
+    PeriodAssessorResource:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 5
+        selection_period_id:
+          type: integer
+          example: 1
+        user_id:
+          type: integer
+          example: 2
+        user:
+          $ref: '#/components/schemas/UserResource'
+        assigned_at:
+          type: string
+          format: date-time
+
+    AssignAssessorRequest:
+      type: object
+      required:
+        - user_id
+      properties:
+        user_id:
+          type: integer
+          example: 2
+
+    RemoveAssessorRequest:
+      type: object
+      required:
+        - user_id
+      properties:
+        user_id:
+          type: integer
+          example: 2
+
+    CriteriaResource:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        selection_period_id:
+          type: integer
+          example: 1
+        code:
+          type: string
+          example: C1
+        name:
+          type: string
+          example: Indeks Prestasi Kumulatif (IPK)
+        type:
+          type: string
+          enum: [benefit, cost]
+          example: benefit
+        weight:
+          type: number
+          format: float
+          example: 0.35
+        min_value:
+          type: number
+          format: float
+          example: 0.00
+        max_value:
+          type: number
+          format: float
+          example: 4.00
+
+    BatchUpdateCriteriaRequest:
+      type: object
+      required:
+        - criteria
+      properties:
+        criteria:
+          type: array
+          items:
+            type: object
+            required:
+              - code
+              - name
+              - type
+              - weight
+              - min_value
+              - max_value
+            properties:
+              id:
+                type: integer
+                nullable: true
+              code:
+                type: string
+                example: C1
+              name:
+                type: string
+                example: Indeks Prestasi Kumulatif
+              type:
+                type: string
+                enum: [benefit, cost]
+                example: benefit
+              weight:
+                type: number
+                format: float
+                example: 0.30
+              min_value:
+                type: number
+                example: 0.0
+              max_value:
+                type: number
+                example: 4.0
+
+    ApplicationResource:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 10
+        selection_period_id:
+          type: integer
+          example: 1
+        student_id:
+          type: integer
+          example: 101
+        registration_code:
+          type: string
+          example: REG-2026-0001
+        status:
+          type: string
+          enum: [registered, assessed, nominated, rejected]
+          example: registered
+        student:
+          $ref: '#/components/schemas/StudentResource'
+        created_at:
+          type: string
+          format: date-time
+
+    CreateApplicationRequest:
+      type: object
+      required:
+        - student_id
+      properties:
+        student_id:
+          type: integer
+          example: 101
+
+    AssessmentMatrixResponse:
+      type: object
+      properties:
+        criteria:
+          type: array
+          items:
+            $ref: '#/components/schemas/CriteriaResource'
+        students:
+          type: array
+          items:
+            type: object
+            properties:
+              application_id:
+                type: integer
+                example: 10
+              student:
+                $ref: '#/components/schemas/StudentResource'
+              scores:
+                type: object
+                additionalProperties:
+                  type: object
+                  properties:
+                    assessment_id:
+                      type: integer
+                    score:
+                      type: number
+                    notes:
+                      type: string
+                      nullable: true
+                    revision_number:
+                      type: integer
+
+    BatchAssessmentRequest:
+      type: object
+      required:
+        - assessments
+      properties:
+        assessments:
+          type: array
+          items:
+            type: object
+            required:
+              - application_id
+              - criteria_id
+              - score
+            properties:
+              application_id:
+                type: integer
+                example: 10
+              criteria_id:
+                type: integer
+                example: 1
+              score:
+                type: number
+                example: 3.85
+              notes:
+                type: string
+                nullable: true
+                example: Nilai transkrip resmi semester 1-4
+              revision_number:
+                type: integer
+                example: 1
+
+    CalculateRequest:
+      type: object
+      properties:
+        method:
+          type: string
+          enum: [SAW, TOPSIS, BOTH]
+          default: BOTH
+          example: BOTH
+
+    CalculationRunResource:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 42
+        selection_period_id:
+          type: integer
+          example: 1
+        triggered_by:
+          type: integer
+          example: 1
+        method:
+          type: string
+          example: BOTH
+        executed_at:
+          type: string
+          format: date-time
+        summary:
+          type: object
+          properties:
+            total_alternatives:
+              type: integer
+              example: 25
+            total_criteria:
+              type: integer
+              example: 5
+            quota:
+              type: integer
+              example: 10
+
+    CalculationRunDetailResource:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 42
+        selection_period_id:
+          type: integer
+          example: 1
+        method:
+          type: string
+          example: BOTH
+        parameters:
+          type: object
+        executed_at:
+          type: string
+          format: date-time
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalculationResultItem'
+
+    ResultsResponse:
+      type: object
+      properties:
+        period:
+          $ref: '#/components/schemas/SelectionPeriodResource'
+        calculation_run_id:
+          type: integer
+          example: 42
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalculationResultItem'
+
+    CalculationResultItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 201
+        application_id:
+          type: integer
+          example: 10
+        student:
+          $ref: '#/components/schemas/StudentResource'
+        saw_score:
+          type: number
+          format: float
+          example: 0.8924
+        saw_rank:
+          type: integer
+          example: 1
+        topsis_score:
+          type: number
+          format: float
+          example: 0.8651
+        topsis_rank:
+          type: integer
+          example: 1
+        is_recommended:
+          type: boolean
+          example: true
+
+    FinalizePeriodRequest:
+      type: object
+      properties:
+        notes:
+          type: string
+          example: Penetapan penerima beasiswa berdasarkan keputusan rapat pimpinan.
+
+    FinalizeResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Periode seleksi beasiswa berhasil difinalisasi dan dikunci.
+        period:
+          $ref: '#/components/schemas/SelectionPeriodResource'
+        total_recipients:
+          type: integer
+          example: 10
+
+    DashboardResource:
+      type: object
+      properties:
+        summary:
+          type: object
+          properties:
+            total_students:
+              type: integer
+              example: 150
+            total_periods:
+              type: integer
+              example: 4
+            active_period:
+              $ref: '#/components/schemas/SelectionPeriodResource'
+            active_period_quota:
+              type: integer
+              example: 15
+            registered_candidates:
+              type: integer
+              example: 45
+            assessed_candidates:
+              type: integer
+              example: 40
+            assessment_completion_percentage:
+              type: number
+              format: float
+              example: 88.89
+        chart_data:
+          type: object
+          properties:
+            top_rankings:
+              type: array
+              items:
+                type: object
+                properties:
+                  nim:
+                    type: string
+                  name:
+                    type: string
+                  saw_score:
+                    type: number
+                  topsis_score:
+                    type: number
+            score_distribution:
+              type: object
+
+    HealthResource:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+        timestamp:
+          type: string
+          format: date-time
+        database:
+          type: string
+          example: connected
+        environment:
+          type: string
+          example: local
+
+    Error401Response:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Unauthenticated.
+
+    Error403Response:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Anda tidak memiliki wewenang untuk melakukan tindakan ini.
+
+    Error404Response:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Sumber daya yang diminta tidak ditemukan.
+
+    Error409Response:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Operasi ditolak karena konflik status atau aturan integritas bisnis.
+        conflict_code:
+          type: string
+          example: STUDENT_REFERENCED_IN_FINALIZED_PERIOD
+
+    Error422Response:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Data yang dikirimkan tidak valid.
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          example:
+            email:
+              - Format email tidak valid.
+            quota:
+              - Kuota harus berupa bilangan bulat lebih dari 0.
+
+  responses:
+    401Unauthenticated:
+      description: Permintaan ditolak karena sesi pengguna belum diautentikasi.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error401Response'
+
+    403Forbidden:
+      description: Permintaan ditolak karena peran akun tidak memiliki hak akses yang memadai.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error403Response'
+
+    404NotFound:
+      description: Sumber daya yang ditargetkan tidak ditemukan di sistem.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error404Response'
+
+    409Conflict:
+      description: Permintaan ditolak karena terjadi konflik integritas atau status siklus hidup.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error409Response'
+
+    422ValidationError:
+      description: Validasi masukan gagal karena ketidaksesuaian tipe atau aturan validasi data.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error422Response'

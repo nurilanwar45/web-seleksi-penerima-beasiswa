@@ -1,0 +1,211 @@
+@import "tailwindcss";
+
+:root {
+  --sidebar-bg: #182E40;
+  --primary: #256C5E;
+  --banner: #24594F;
+  --accent: #DFBC73;
+  --page-bg: #EDF2F5;
+  --text-primary: #23384A;
+  --border: #DCE5EA;
+  --card-green: #E8F5E9;
+  --card-blue: #E3F2FD;
+  --card-yellow: #FFF8E1;
+  --card-purple: #F3E5F5;
+}
+
+@layer base {
+  body {
+    font-family: 'DM Sans', system-ui, sans-serif;
+    font-size: 14px;
+    color: var(--text-primary);
+    background-color: var(--page-bg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  table {
+    border-collapse: collapse;
+  }
+
+  input, select, textarea {
+    font-family: inherit;
+    font-size: inherit;
+  }
+}
+
+/* Sunlit architectural studio background with subtle plaster texture */
+.bg-studio-stage {
+  background-color: #d6e1e9;
+  background-image:
+    radial-gradient(ellipse at 32% 45%, rgba(255, 252, 245, 0.92) 0%, rgba(237, 242, 245, 0.72) 44%, rgba(198, 212, 223, 0.88) 100%),
+    linear-gradient(125deg, rgba(255, 249, 235, 0.45) 0%, rgba(237, 242, 245, 0) 52%, rgba(24, 46, 64, 0.14) 100%);
+}
+
+@keyframes goboSway {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(8px, 5px, 0) rotate(0.45deg);
+  }
+}
+
+.animate-gobo-sway {
+  animation: goboSway 11s ease-in-out infinite;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #b0bec5;
+}
+
+/* Transition defaults */
+.transition-sidebar {
+  transition: width 200ms ease, margin-left 200ms ease;
+}
+
+/* Entrance & Micro-interaction Animations */
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px) rotateX(8deg) rotateY(-12deg);
+  }
+  50% {
+    transform: translateY(-8px) rotateX(12deg) rotateY(-6deg);
+  }
+}
+
+@keyframes floatOrb {
+  0%, 100% {
+    transform: translate3d(0, 0, 28px);
+  }
+  50% {
+    transform: translate3d(0, -6px, 36px);
+  }
+}
+
+@keyframes barGrow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes barRise {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.animate-enter {
+  animation: fadeSlideUp 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-enter-delay-1 {
+  animation: fadeSlideUp 420ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+}
+
+.animate-enter-delay-2 {
+  animation: fadeSlideUp 420ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+.animate-enter-delay-3 {
+  animation: fadeSlideUp 420ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+
+.animate-bar-grow {
+  transform-origin: left center;
+  animation: barGrow 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-bar-rise {
+  transform-origin: bottom center;
+  animation: barRise 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 3D Scene Helpers */
+.scene-3d {
+  perspective: 1000px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.float-3d-card {
+  transform-style: preserve-3d;
+  animation: floatSlow 5.5s ease-in-out infinite;
+}
+
+.float-3d-badge {
+  transform-style: preserve-3d;
+  animation: floatOrb 4.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-enter,
+  .animate-enter-delay-1,
+  .animate-enter-delay-2,
+  .animate-enter-delay-3,
+  .animate-bar-grow,
+  .animate-bar-rise,
+  .float-3d-card,
+  .float-3d-badge,
+  .animate-gobo-sway {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
+@page {
+  size: A4 portrait;
+  margin: 14mm;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
